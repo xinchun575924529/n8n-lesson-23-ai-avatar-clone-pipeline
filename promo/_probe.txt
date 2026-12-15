@@ -1,1 +1,1 @@
-aGVsbG8=
+推送通道探测残留（write_file 仅接受文本）。无实际内容，可删除。样片见 promo/README.md。
