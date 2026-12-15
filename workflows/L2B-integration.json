@@ -1,0 +1,370 @@
+{
+ "id": "L2B41100000001",
+ "name": "L2B-4110-Integration",
+ "nodes": [
+  {
+   "parameters": {},
+   "id": "52585764-db1a-4635-8ee2-ce6243b12326",
+   "name": "Manual Trigger",
+   "type": "n8n-nodes-base.manualTrigger",
+   "typeVersion": 1,
+   "position": [
+    0,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "const fs = require('fs');\nconst BASE = 'C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2';\nconst WORK = BASE + '/work-b';\nconst SAMPLES = 'C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/projects/4110-clone-viral-tiktoks-with-ai-avatars-auto-post-to/samples';\nfs.mkdirSync(WORK, { recursive: true });\nfs.mkdirSync(SAMPLES, { recursive: true });\nconst raw = fs.readFileSync(BASE + '/src-b.json', 'utf8').replace(/^\\uFEFF/, '');\nconst det = JSON.parse(raw);\nif (typeof det === 'string') det = JSON.parse(det);\nfs.writeFileSync(WORK + '/src-detail.json', JSON.stringify(det, null, 1), 'utf8');\nconst cfg = {\n  base: BASE,\n  work: WORK,\n  samples: SAMPLES,\n  video_id: det.id,\n  clip_seconds: 26,\n  topic: '用 n8n + AI 数字人，把一条爆款视频拆开重拍，30 分钟出一条自己的口播视频',\n  badge: 'AI 数字人 · 仿拍克隆',\n  voice: 'zh-CN-YunxiNeural',\n  rate: '+6%',\n  platform: 'douyin',\n  out_file: SAMPLES + '/B-4110-sample-01.mp4',\n  title: (det.desc || '').split('\\n')[0].slice(0, 60),\n  desc: (det.desc || '').slice(0, 300),\n  duration: Math.round((det.duration || 0) / 100) / 10,\n};\nreturn [{ json: cfg }];\n",
+    "mode": "runOnceForAllItems"
+   },
+   "id": "b3de95bb-480e-41dc-9268-6680e02ec3a0",
+   "name": "配置",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    200,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "command": "=python \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/prepare.py\" --detail \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/src-detail.json\" --out-dir \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b\" --clip 26",
+    "executeOnce": true
+   },
+   "id": "5972b2ee-f711-48ce-8b2d-3acd46f47572",
+   "name": "下载与切片",
+   "type": "n8n-nodes-base.executeCommand",
+   "typeVersion": 1,
+   "position": [
+    400,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "command": "=python \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/asr-vosk.py\" \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/src-audio16k.wav\" \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/asr.json\"",
+    "executeOnce": true
+   },
+   "id": "ea47dba7-22b3-459e-8970-b674f844ddcb",
+   "name": "ASR 转写",
+   "type": "n8n-nodes-base.executeCommand",
+   "typeVersion": 1,
+   "position": [
+    600,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// ASR 契约校验：读 ASR 结果文件（Windows 下 Execute Command 的 stdout 不回传，统一走文件契约）\nconst fs = require('fs');\nconst cfg = $('配置').first().json;\nconst cmdOut = $input.first().json || {};\nif (Number(cmdOut.exitCode || 0) !== 0) throw new Error('ASR 进程失败 exitCode=' + cmdOut.exitCode + ' stderr=' + String(cmdOut.stderr || '').slice(0, 300));\nconst p = cfg.work + '/asr.json';\nif (!fs.existsSync(p)) throw new Error('ASR 结果文件不存在：' + p);\nconst asr = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\\uFEFF/, ''));\nconst segs = Array.isArray(asr.segments) ? asr.segments : [];\nconst text = String(asr.text || '').trim();\nconst reasons = [];\nif (!segs.length) reasons.push('no_segments');\nif (text.replace(/\\s+/g, '').length < 40) reasons.push('text_too_short');\nfor (const s of segs) {\n  if (s.start != null && s.end != null && !(s.end > s.start)) { reasons.push('bad_timing'); break; }\n}\nif (!asr.engine) reasons.push('no_engine');\nif (reasons.length) throw new Error('ASR 契约不通过：' + reasons.join(',') + ' chars=' + text.length);\nconst chars = text.replace(/\\s+/g, '').length;\nreturn [{ json: { ok: true, engine: asr.engine, segments: segs.length, chars, text, elapsed_s: asr.elapsed_s } }];\n",
+    "mode": "runOnceForAllItems"
+   },
+   "id": "d424b9d6-7687-4452-8f16-8302f9d8dba4",
+   "name": "ASR 契约校验",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    800,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// 构建 DeepSeek 改写 prompt（与 L2-A 单测 U3 同一实现）\nconst cfg = $('配置').first().json;\nconst asr = $input.first().json;\nconst title = String(cfg.title || '未命名').slice(0, 60);\nconst desc = String(cfg.desc || '').slice(0, 300);\nconst transcript = String(asr.text || '').slice(0, 1200);\nconst prompt = [\n  '【对标视频信息】',\n  '标题：' + title,\n  '描述：' + desc,\n  '时长：' + cfg.duration + ' 秒',\n  'ASR 转写（本地 Vosk 识别，可能有错字/漏字，请按上下文纠正，不要照抄）：',\n  transcript,\n  '',\n  '【要换成的选题】',\n  cfg.topic,\n  '',\n  '【写作要求】',\n  '1. 结构必须对标原视频：前 3 秒抛出结果或痛点 → 中间给方法/步骤 → 结尾一句行动号召（评论区扣关键词）。',\n  '2. 主体全部替换为上面的选题，不复述原视频的具体案例。',\n  '3. 口语化，短句，能一口气念完；不用书面语，不用分点序号。',\n  '4. 总字数控制在 95~135 字（按每秒 4.5 字，约 25 秒）。',\n  '5. voiceover 是给 TTS 念的逐句稿：每句 8~18 字，按语义断句，句末不加标点符号。',\n  '6. 合规：内容由 AI 生成，不得出现绝对化用语（最、第一、100%）、医疗/金融收益承诺、他人肖像与商标。',\n  '',\n  '【输出】只输出 JSON，不要代码块，字段如下：',\n  '{\"title\":\"抖音标题，≤28字，带钩子\",\"structure\":[\"原视频结构要点1\",\"要点2\",\"要点3\"],\"hook\":\"前3秒钩子句\",\"body\":[\"中间句子1\",\"中间句子2\",\"中间句子3\"],\"cta\":\"结尾行动号召\",\"voiceover\":[\"逐句口播，8~18字\"],\"subtitle_lines\":[\"字幕行，≤16字\"],\"hashtags\":[\"#标签1\",\"#标签2\",\"#标签3\",\"#标签4\"],\"caption\":\"发布正文，≤120字，含一句AI生成声明\"}',\n].join('\\n');\nconst body = {\n  model: 'deepseek-chat',\n  messages: [\n    { role: 'system', content: '你是国内头部短视频口播稿编剧，专做「爆款结构迁移」：保留对标视频的结构、信息密度和节奏，把主体、案例和卖点换成指定选题，写成 25 秒以内的中文口播稿。你只说人话，不写“大家好”“本期视频”这类废话，第一句必须直接抛结果或痛点。' },\n    { role: 'user', content: prompt },\n  ],\n  temperature: 0.7,\n  max_tokens: 1200,\n  response_format: { type: 'json_object' },\n};\nreturn [{ json: { body, prompt_chars: prompt.length } }];\n",
+    "mode": "runOnceForAllItems"
+   },
+   "id": "736b2c3e-392d-4e24-aaaf-56ea52d68d58",
+   "name": "构建改写 Prompt",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1000,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.deepseek.com/chat/completions",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.body) }}",
+    "options": {
+     "timeout": 120000,
+     "response": {
+      "response": {
+       "fullResponse": false,
+       "neverError": false
+      }
+     }
+    }
+   },
+   "id": "b7d7ab52-f0ff-4110-8c8b-29bdd5e89e2e",
+   "name": "DeepSeek 改写",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1200,
+    0
+   ],
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "DeepSeek4110L2Cred",
+     "name": "DeepSeek 4110 L2"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "jsCode": "// 解析改写稿：JSON 兜底提取 + 硬约束校验 + 写 script.json 给 TTS/字幕\nconst fs = require('fs');\nconst cfg = $('配置').first().json;\nconst resp = $input.first().json || {};\nconst content = (resp.choices && resp.choices[0] && resp.choices[0].message && resp.choices[0].message.content) || '';\nif (!content) throw new Error('DeepSeek 返回空内容：' + JSON.stringify(resp).slice(0, 300));\nlet script;\ntry {\n  script = JSON.parse(content);\n} catch (e) {\n  const i = content.indexOf('{'), k = content.lastIndexOf('}');\n  script = JSON.parse(content.slice(i, k + 1));\n}\nconst vo = (script.voiceover || []).map(x => String(x).trim()).filter(Boolean);\nconst subs = (script.subtitle_lines || []).map(x => String(x).trim()).filter(Boolean);\nif (vo.length < 3) throw new Error('voiceover 少于 3 句，改写失败');\nif (!script.title) throw new Error('缺 title');\nconst chars = vo.join('').length;\nif (chars < 60 || chars > 200) throw new Error('口播字数越界：' + chars);\nconst tooLong = vo.filter(x => x.length > 20);\nscript.voiceover = vo;\nscript.subtitle_lines = subs.length >= 3 ? subs : vo;\nscript._meta = {\n  model: (resp.model || 'deepseek-chat'),\n  usage: resp.usage || {},\n  chars,\n  lines: vo.length,\n  subtitle_lines: script.subtitle_lines.length,\n  too_long_lines: tooLong,\n  topic: cfg.topic,\n};\nfs.writeFileSync(cfg.work + '/script.json', JSON.stringify(script, null, 1), 'utf8');\nreturn [{ json: script }];\n",
+    "mode": "runOnceForAllItems"
+   },
+   "id": "08f3f4b4-9d27-45f4-ab41-1262624c507c",
+   "name": "解析改写稿",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1400,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "command": "=python \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/tts.py\" \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/script.json\" \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/tts.mp3\" zh-CN-YunxiNeural \"+6%\" \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/clip.mp4\" \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/frame.png\"",
+    "executeOnce": true
+   },
+   "id": "6e10b91d-600a-4fbd-87b0-20e32987c42a",
+   "name": "TTS 配音",
+   "type": "n8n-nodes-base.executeCommand",
+   "typeVersion": 1,
+   "position": [
+    1600,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// 合成参数：竖版 1080x1920 + 字号/边距钳制 + 单条成本核算（与 L2-A 单测 U4/U6 同一实现）\nconst fs = require('fs');\nconst cfg = $('配置').first().json;\nconst script = $('解析改写稿').first().json;\nconst ttsCmd = $('TTS 配音').first().json || {};\nif (Number(ttsCmd.exitCode || 0) !== 0) throw new Error('TTS 失败 exitCode=' + ttsCmd.exitCode + ' ' + String(ttsCmd.stderr || '').slice(0, 200));\nconst ttsFile = cfg.work + '/tts-result.json';\nif (!fs.existsSync(ttsFile)) throw new Error('TTS 结果文件缺失：' + ttsFile);\nconst ttsInfo = JSON.parse(fs.readFileSync(ttsFile, 'utf8').replace(/^\\uFEFF/, ''));\nconst num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);\nconst clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));\nconst width = clamp(Math.round(num(cfg.width, 1080)), 720, 2160);\nconst height = clamp(Math.round(num(cfg.height, 1920)), 1280, 3840);\nconst font_size = clamp(Math.round(num(cfg.fontSize, 78)), 40, 120);\nconst margin_v = clamp(Math.round(num(cfg.marginV, 300)), 120, 700);\nconst crf = clamp(Math.round(num(cfg.crf, 20)), 16, 30);\nconst params = {\n  script_file: cfg.work + '/script.json',\n  frame: cfg.work + '/frame.png',\n  audio: cfg.work + '/tts.mp3',\n  audio_duration: ttsInfo.duration,\n  out: cfg.out_file,\n  width, height, font_size, margin_v, crf,\n  badge: cfg.badge,\n  work_dir: cfg.work,\n};\nfs.writeFileSync(cfg.work + '/render-params.json', JSON.stringify(params, null, 1), 'utf8');\n\nfunction round4(x) { return Math.round(x * 10000) / 10000; }\nconst seconds = Number(ttsInfo.duration || 0);\nconst dhRate = { seedance: 0.10, kling: 0.12, jimeng: 0.10, placeholder: 0 }[cfg.digital_human || 'placeholder'];\nconst pt = Number(((script._meta || {}).usage || {}).prompt_tokens || 0);\nconst ct = Number(((script._meta || {}).usage || {}).completion_tokens || 0);\nconst items = [\n  { item: '数字人出片(' + (cfg.digital_human || 'placeholder') + ')', cny: round4(dhRate * seconds), note: dhRate ? 'API 单价参考，免费额度内实付 0' : '占位渲染（API 未开通，见 A 关握手结论）' },\n  { item: 'ASR(vosk 本地)', cny: 0, note: '离线免费' },\n  { item: 'LLM 改写(deepseek-chat)', cny: round4(pt / 1e6 * 1.0 + ct / 1e6 * 2.0), note: 'tokens ' + pt + '+' + ct },\n  { item: 'TTS(edge-tts)', cny: 0, note: '免费' },\n  { item: 'FFmpeg+ASS 合成(本地)', cny: 0, note: '自托管' },\n];\nconst total = round4(items.reduce((a, b) => a + b.cny, 0));\nconst cost = { items, total_cny: total, seconds: round4(seconds), zero_extra_cost: total <= 0.01 };\nfs.writeFileSync(cfg.work + '/cost.json', JSON.stringify(cost, null, 1), 'utf8');\nreturn [{ json: { params, cost, audio_duration: seconds } }];\n",
+    "mode": "runOnceForAllItems"
+   },
+   "id": "3188e27f-8f1a-4021-9276-cd61e8780c6e",
+   "name": "合成参数与成本",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1800,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "command": "=python \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/render.py\" --params \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/render-params.json\"",
+    "executeOnce": true
+   },
+   "id": "14f263bd-33b6-474f-ab81-23664d8885fc",
+   "name": "FFmpeg 合成",
+   "type": "n8n-nodes-base.executeCommand",
+   "typeVersion": 1,
+   "position": [
+    2000,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "command": "=python \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/verify.py\" --out \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/projects/4110-clone-viral-tiktoks-with-ai-avatars-auto-post-to/samples/B-4110-sample-01.mp4\" --work \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b\" --cost \"C:/Users/Administrator/.easyclaw/workspace/n8n-lesson-crew/state/factory/4110-l2/work-b/cost.json\"",
+    "executeOnce": true
+   },
+   "id": "8beba2db-9a2f-4aba-a35e-3fc577fb1ed6",
+   "name": "成片校验与成本",
+   "type": "n8n-nodes-base.executeCommand",
+   "typeVersion": 1,
+   "position": [
+    2200,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// 发布参数组装（dry-run，仅生成参数不提交；与 L2-A 单测 U5 同一实现）\nconst fs = require('fs');\nconst cfg = $('配置').first().json;\nconst script = $('解析改写稿').first().json;\nconst platform = cfg.platform || 'douyin';\nconst tags = (script.hashtags || []).map(t => String(t).trim()).filter(t => t.startsWith('#')).slice(0, 8);\nconst limits = { douyin: { title: 30, body: 1000 }, shipinhao: { title: 30, body: 1000 }, xiaohongshu: { title: 20, body: 1000 }, kuaishou: { title: 30, body: 1000 } };\nconst lim = limits[platform] || limits.douyin;\nlet title = String(script.title || '').replace(/\\s+/g, ' ').trim();\nif (title.length > lim.title) title = title.slice(0, lim.title);\nlet caption = String(script.caption || '').trim();\nif (!/AI/i.test(caption)) caption = caption + ' 内容由AI生成。';\ncaption = (caption + ' ' + tags.join(' ')).trim().slice(0, lim.body);\nconst out = {\n  platform, title, title_chars: title.length, caption, caption_chars: caption.length, hashtags: tags,\n  ai_declared: /内容由\\s*AI\\s*生成/i.test(caption), visibility: 'public',\n  manual_trigger: true, dry_run: true, publish_at: null,\n  video_file: cfg.out_file,\n};\nif (out.title_chars > lim.title) throw new Error('标题超限');\nif (!out.ai_declared) throw new Error('缺 AI 生成声明（平台合规必填）');\nfs.writeFileSync(cfg.work + '/publish-params.json', JSON.stringify(out, null, 1), 'utf8');\nreturn [{ json: out }];\n",
+    "mode": "runOnceForAllItems"
+   },
+   "id": "743d020d-e794-4751-8e08-1da0af358ab4",
+   "name": "发布参数(dry-run)",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2400,
+    0
+   ]
+  },
+  {
+   "parameters": {},
+   "id": "a6ba6a35-e250-441f-a00d-8aa2a0327825",
+   "name": "完成",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "position": [
+    2600,
+    0
+   ]
+  }
+ ],
+ "connections": {
+  "Manual Trigger": {
+   "main": [
+    [
+     {
+      "node": "配置",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "配置": {
+   "main": [
+    [
+     {
+      "node": "下载与切片",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "下载与切片": {
+   "main": [
+    [
+     {
+      "node": "ASR 转写",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "ASR 转写": {
+   "main": [
+    [
+     {
+      "node": "ASR 契约校验",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "ASR 契约校验": {
+   "main": [
+    [
+     {
+      "node": "构建改写 Prompt",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "构建改写 Prompt": {
+   "main": [
+    [
+     {
+      "node": "DeepSeek 改写",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "DeepSeek 改写": {
+   "main": [
+    [
+     {
+      "node": "解析改写稿",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "解析改写稿": {
+   "main": [
+    [
+     {
+      "node": "TTS 配音",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "TTS 配音": {
+   "main": [
+    [
+     {
+      "node": "合成参数与成本",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "合成参数与成本": {
+   "main": [
+    [
+     {
+      "node": "FFmpeg 合成",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "FFmpeg 合成": {
+   "main": [
+    [
+     {
+      "node": "成片校验与成本",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "成片校验与成本": {
+   "main": [
+    [
+     {
+      "node": "发布参数(dry-run)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "发布参数(dry-run)": {
+   "main": [
+    [
+     {
+      "node": "完成",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "saveManualExecutions": true,
+  "callerPolicy": "workflowsFromSameOwner"
+ },
+ "pinData": {},
+ "meta": {
+  "template4110": "L2B"
+ }
+}
