@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 数字人仿拍爆款 · n8n 国内版流水线（课程 23）</title>
+<meta name="description" content="用 n8n + AI 数字人把一条爆款视频拆开重拍：抖音取源、Vosk 转写、DeepSeek 改写、数字人出片、FFmpeg 合成、人工确认发布。免费栈单条实付 ¥0.0017。">
+<style>
+  :root{
+    --bg:#070a12; --bg2:#0c1120; --card:#101728; --line:#1d2740;
+    --ink:#e9eef8; --dim:#8f9db8; --cyan:#5ad1ff; --lime:#b6f36a; --pink:#ff6b8a;
+    --mono:"Cascadia Code",Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  .glow{position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(760px 420px at 12% -8%, rgba(90,209,255,.16), transparent 60%),
+      radial-gradient(680px 420px at 92% 4%, rgba(182,243,106,.10), transparent 60%);
+  }
+  header{position:relative;z-index:1;padding:76px 0 40px;border-bottom:1px solid var(--line)}
+  .tag{display:inline-flex;align-items:center;gap:8px;font-size:13px;letter-spacing:.08em;
+    color:var(--cyan);border:1px solid rgba(90,209,255,.35);background:rgba(90,209,255,.07);
+    padding:6px 14px;border-radius:999px;text-transform:uppercase}
+  h1{font-size:clamp(30px,6vw,54px);line-height:1.15;margin:22px 0 14px;letter-spacing:-.02em}
+  h1 em{font-style:normal;background:linear-gradient(100deg,var(--cyan),var(--lime));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{font-size:clamp(15px,2.2vw,19px);color:var(--dim);max-width:760px}
+  .lead b{color:var(--ink);font-weight:600}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:38px 0 0}
+  .stat{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+    border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .stat .v{font-family:var(--mono);font-size:24px;color:var(--lime);letter-spacing:-.02em}
+  .stat .k{font-size:12.5px;color:var(--dim);margin-top:4px}
+  section{position:relative;z-index:1;padding:64px 0;border-bottom:1px solid var(--line)}
+  h2{font-size:clamp(22px,3.4vw,30px);margin:0 0 8px;letter-spacing:-.01em}
+  h2 span{font-family:var(--mono);font-size:13px;color:var(--cyan);display:block;margin-bottom:8px;letter-spacing:.12em}
+  .sub{color:var(--dim);margin:0 0 30px;font-size:15px}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;
+    transition:border-color .2s,transform .2s}
+  .card:hover{border-color:#2b3c60;transform:translateY(-2px)}
+  .card h3{margin:0 0 8px;font-size:17px}
+  .card p{margin:0;color:var(--dim);font-size:14.5px}
+  .num{font-family:var(--mono);font-size:12px;color:var(--cyan);border:1px solid rgba(90,209,255,.3);
+    border-radius:6px;padding:1px 7px;margin-right:8px;vertical-align:2px}
+  .pill{display:inline-block;font-size:12px;color:var(--dim);border:1px solid var(--line);
+    border-radius:999px;padding:2px 10px;margin:10px 6px 0 0;font-family:var(--mono)}
+  .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+  .shot{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#0a0f1c}
+  .frame{position:relative;aspect-ratio:9/16;max-height:440px;display:flex;align-items:center;justify-content:center;
+    background:
+      repeating-linear-gradient(45deg,rgba(255,255,255,.022) 0 12px,transparent 12px 24px),
+      radial-gradient(circle at 50% 38%,rgba(90,209,255,.20),transparent 62%),
+      linear-gradient(180deg,#0d1526,#070b14);
+    flex-direction:column;gap:10px}
+  .frame .ring{width:104px;height:104px;border-radius:50%;border:2px solid rgba(90,209,255,.55);
+    display:flex;align-items:center;justify-content:center;color:var(--cyan);font-family:var(--mono);
+    font-size:13px;letter-spacing:.1em;background:rgba(90,209,255,.07)}
+  .frame .cap{color:var(--dim);font-size:12.5px;font-family:var(--mono)}
+  .frame .wm{position:absolute;right:12px;bottom:10px;font-size:11px;color:rgba(255,255,255,.45)}
+  .shot .meta{padding:14px 16px;border-top:1px solid var(--line)}
+  .shot .meta b{display:block;font-size:14.5px}
+  .shot .meta span{font-size:12.5px;color:var(--dim);font-family:var(--mono)}
+  pre{background:#080c16;border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto;
+    font-family:var(--mono);font-size:13px;line-height:1.65;color:#c8d6ee}
+  pre .c{color:#5b6b8c}
+  pre .k{color:var(--lime)}
+  .steps{counter-reset:s;display:grid;gap:14px}
+  .step{position:relative;padding:18px 20px 18px 62px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+  .step:before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:17px;width:28px;height:28px;
+    border-radius:9px;background:rgba(90,209,255,.12);border:1px solid rgba(90,209,255,.35);color:var(--cyan);
+    font-family:var(--mono);font-size:13px;display:flex;align-items:center;justify-content:center}
+  .step b{display:block;margin-bottom:4px;font-size:15.5px}
+  .step span{color:var(--dim);font-size:14px}
+  .offer{border:1px solid rgba(182,243,106,.35);border-radius:20px;padding:30px;
+    background:linear-gradient(135deg,rgba(182,243,106,.09),rgba(90,209,255,.05) 60%,transparent)}
+  .offer .row{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-end;justify-content:space-between}
+  .price{font-family:var(--mono);font-size:46px;color:var(--lime);line-height:1}
+  .price small{font-size:14px;color:var(--dim);font-family:inherit;margin-left:6px}
+  .btn{display:inline-block;background:linear-gradient(100deg,var(--lime),#8ee04a);color:#0a1206;
+    font-weight:700;padding:13px 26px;border-radius:11px;font-size:15px}
+  .btn:hover{text-decoration:none;filter:brightness(1.06)}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+  ul.ticks{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+  ul.ticks li{padding-left:24px;position:relative;font-size:14.5px;color:#c3cfe4}
+  ul.ticks li:before{content:"✓";position:absolute;left:0;color:var(--lime);font-weight:700}
+  .legal{border:1px solid rgba(255,107,138,.28);background:rgba(255,107,138,.05);border-radius:16px;padding:24px}
+  .legal h3{margin:0 0 10px;color:var(--pink);font-size:16px}
+  .legal ul{margin:0;padding-left:20px;color:#c9d3e6;font-size:14.5px}
+  .legal li{margin:7px 0}
+  .legal b{color:var(--ink)}
+  footer{padding:40px 0 60px;color:var(--dim);font-size:13px;position:relative;z-index:1}
+  footer .frow{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+  .mono{font-family:var(--mono)}
+  .hr{height:1px;background:var(--line);margin:26px 0}
+  @media (max-width:560px){ header{padding:52px 0 30px} section{padding:48px 0} .offer{padding:22px} }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+
+<header>
+  <div class="wrap">
+    <span class="tag">n8n 课程 23 · 国内版重构</span>
+    <h1>把一条爆款<em>拆开重拍</em><br>AI 数字人 + n8n 全自动流水线</h1>
+    <p class="lead">
+      取源 → 转写 → 拆结构 → 换主体 → 数字人出片 → 字幕合成 → 人工确认发布。
+      全程国产工具栈、<b>免费栈单条实付 ¥0.0013~0.0017</b>，接真数字人后 <b>30s ≈ ¥3</b>。
+      工作流 JSON 可直接导入，两条样片可核对。
+    </p>
+    <div class="stats">
+      <div class="stat"><div class="v">14</div><div class="k">生产版节点数（原版 41 压到 14）</div></div>
+      <div class="stat"><div class="v">40/40</div><div class="k">单元断言全绿</div></div>
+      <div class="stat"><div class="v">23.6s</div><div class="k">端到端实测耗时</div></div>
+      <div class="stat"><div class="v">¥0.0017</div><div class="k">单条实付（免费栈）</div></div>
+      <div class="stat"><div class="v">6/6</div><div class="k">成片自动验收项</div></div>
+    </div>
+  </div>
+</header>
+
+<section id="outline">
+  <div class="wrap">
+    <h2><span>SYLLABUS</span>课程大纲 · 6 课 + 4 练习</h2>
+    <p class="sub">每课都有可验证的产出：不是「听完就会」，是「跑完能核」。</p>
+    <div class="grid g2">
+      <div class="card"><h3><span class="num">01</span>环境准备</h3>
+        <p>Windows + Node 22/24 + n8n 2.33.3 + Python 3.11.9 + FFmpeg 9.0.2 + Vosk 0.22。含三分钟自检清单与 4 个高频报错。</p>
+        <span class="pill">实测版本号</span><span class="pill">无 Docker</span></div>
+      <div class="card"><h3><span class="num">02</span>凭据与免费额度</h3>
+        <p>DeepSeek Key 只进 n8n 凭据、永不进 JSON；四家外部服务免费额度口径；提交前脱敏自检命令。</p>
+        <span class="pill">零明文密钥</span></div>
+      <div class="card"><h3><span class="num">03</span>数字人 API 申请</h3>
+        <p>火山 seedance / 可灵 / 阿里百炼三家申请路径与实测现状（均为 401/405，需实名开通）；占位版换真 API 的 4 步。</p>
+        <span class="pill">可替换槽位</span></div>
+      <div class="card"><h3><span class="num">04</span>取源与文件契约</h3>
+        <p>yt-dlp 直解已 403（cookie + impersonate 都救不回）→ 浏览器会话取直链；Execute Command 在 Windows stdout 恒空 → 文件契约。</p>
+        <span class="pill">最硬的一课</span></div>
+      <div class="card"><h3><span class="num">05</span>ASR 与字幕对齐</h3>
+        <p>Vosk 本地 26s 音频 4.8s 出稿；80% 准确率为何够用（真实错字样本）；按字数比例分配 ASS 时间轴。</p>
+        <span class="pill">不追 100%</span></div>
+      <div class="card"><h3><span class="num">06</span>成本核算</h3>
+        <p>两条样片逐项实付表；¥3~8 区间怎么来的（长口播 + 重试）；对比原版 $5~6/条的成本倍数。</p>
+        <span class="pill">成本进验收</span></div>
+    </div>
+    <div class="hr"></div>
+    <div class="grid g3">
+      <div class="card"><h3><span class="num">练习1</span>换音色语速</h3><p>★☆☆ 20 分钟 ¥0 — 改 2 行参数，验证字/秒区间与 6 项验收。</p></div>
+      <div class="card"><h3><span class="num">练习2</span>换对标源</h3><p>★★☆ 40 分钟 ¥0.002 — 用自己的作品跑通，交结构对照表。</p></div>
+      <div class="card"><h3><span class="num">练习3</span>接真数字人</h3><p>★★★ 2 小时 ¥1~5 — 启用节点 + 轮询 + 接回合成。</p></div>
+      <div class="card"><h3><span class="num">练习4</span>加发布节点</h3><p>★★☆ 1 小时 ¥0 — 入队 + 人工确认，明确「不自动发」。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="samples">
+  <div class="wrap">
+    <h2><span>DEMO</span>样片</h2>
+    <p class="sub">两条都是真跑出来的：1080×1920 / 30fps / h264+aac，带常驻「内容由 AI 生成」水印与「数字人占位」标注。视频文件在仓库 <span class="mono">promo/</span> 目录。</p>
+    <div class="shots">
+      <div class="shot">
+        <div class="frame">
+          <div class="ring">9:16</div>
+          <div class="cap">sample-B.mp4 · 18.5s · 1.87MB</div>
+          <div class="wm">内容由 AI 生成</div>
+        </div>
+        <div class="meta"><b>B 样片 · 男声 +6%</b><span>源 43.8s → 成片 18.5s ｜ 7 行字幕 ｜ 实付 ¥0.0013</span></div>
+      </div>
+      <div class="shot">
+        <div class="frame">
+          <div class="ring">9:16</div>
+          <div class="cap">sample-C.mp4 · 29.9s · 2.48MB</div>
+          <div class="wm">内容由 AI 生成</div>
+        </div>
+        <div class="meta"><b>C 样片 · 女声 +8%（零额外付费）</b><span>源 52.2s → 成片 29.9s ｜ 5 行字幕 ｜ 实付 ¥0.0017</span></div>
+      </div>
+    </div>
+    <p class="sub" style="margin:22px 0 0">
+      画面里的人脸是<b>占位渲染</b>（PIL 头像卡 + 推镜），配音/字幕/合成全部真实。接上火山或可灵的 Key 后，只换这一个槽位，其余节点零改动。
+    </p>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <h2><span>QUICKSTART</span>三步跑起来</h2>
+    <p class="sub">前提：已装 n8n（自托管，Cloud 用不了 Execute Command 节点）。</p>
+    <div class="steps">
+      <div class="step"><b>导入工作流并改 3 处路径</b>
+        <span>n8n → Import from File → <span class="mono">workflows/production.json</span>；打开「配置」节点，把 <span class="mono">BASE / WORK / SAMPLES</span> 改成你自己的目录（正斜杠）。</span></div>
+      <div class="step"><b>准备素材与凭据</b>
+        <span>按第 4 课取一条视频的 <span class="mono">src-detail.json</span> 放到 <span class="mono">BASE/</span>；新建 Header Auth 凭据 <span class="mono">DeepSeek API</span>，值用 <span class="mono">Bearer YOUR_DEEPSEEK_KEY</span>。</span></div>
+      <div class="step"><b>点 Execute Workflow</b>
+        <span>约 25 秒出片。看 <span class="mono">work/verify-result.json</span> 的 6 项 checks 与 <span class="mono">cost.json</span> 的合计。</span></div>
+    </div>
+    <pre style="margin-top:22px"><span class="c"># 只想先看链路通不通？用 A 关单测版，零外部调用、零花费</span>
+n8n execute --id=<span class="k">L2A41100000001</span>   <span class="c"># 40 条断言，1.7s</span>
+
+<span class="c"># 目录结构</span>
+workflows/   production.json  L2A-unit.json  L2B-integration.json  L2C-free-stack.json
+docs/        01 环境 · 02 凭据 · 03 数字人 · 04 取源 · 05 ASR · 06 成本 · 合规声明
+exercises/   01 音色 · 02 换源 · 03 真数字人 · 04 发布
+scripts/     prepare.py  asr-vosk.py  tts.py  render.py  verify.py
+promo/       sample-B.mp4  sample-C.mp4</pre>
+  </div>
+</section>
+
+<section id="service">
+  <div class="wrap">
+    <h2><span>SERVICE</span>不想自己配？远程装好给你</h2>
+    <p class="sub">适合：n8n 装不起来、Execute Command 报错、路径/编码踩坑、想看一次真跑演示。</p>
+    <div class="offer">
+      <div class="row">
+        <div>
+          <div style="font-size:13px;letter-spacing:.1em;color:var(--lime);font-family:var(--mono)">REMOTE DEPLOY · 1 次</div>
+          <div class="price" style="margin-top:8px">¥99<small>/ 台 · 一次远程</small></div>
+          <ul class="ticks">
+            <li>Windows 环境体检 + n8n 2.33.x 安装与开机自启</li>
+            <li>FFmpeg / Python / Vosk 模型 / edge-tts 全套装好</li>
+            <li>导入工作流、改好路径、跑出第一条样片（含占位数字人）</li>
+            <li>DeepSeek 凭据配置 + 免费额度说明，不含 API 费用</li>
+            <li>约 60~90 分钟，腾讯会议/向日葵远程，录屏留档</li>
+          </ul>
+        </div>
+        <div style="text-align:right">
+          <a class="btn" href="https://n8nbox.cn/cashier?item=svc-remote-deploy-01" target="_blank" rel="noopener">立即下单 ¥99</a>
+          <div style="font-size:12.5px;color:var(--dim);margin-top:12px;max-width:260px;margin-left:auto">
+            下单后按页面提示留联系方式，24 小时内排期。<br>不含数字人 API 充值费用；不代发布任何内容。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="legal">
+  <div class="wrap">
+    <h2><span>COMPLIANCE</span>合规声明</h2>
+    <p class="sub">买课前请先读完。不同意就不要用本课程的任何文件。</p>
+    <div class="legal">
+      <h3>仅学习用途 · 不鼓励搬运</h3>
+      <ul>
+        <li><b>用途</b>：本课程是 n8n 编排 / 本地 ASR / TTS / FFmpeg 合成的技术教学包，<b>不提供作品搬运方案</b>，不教去水印、不教绕过平台风控。</li>
+        <li><b>素材</b>：拆解对象必须是你自己的作品或已获授权的作品；对标素材只用于结构分析，成片不得保留原片画面、音轨、文案原句。</li>
+        <li><b>二创标注</b>：发布时须标注「内容由 AI 生成」，平台 AI 标签必须勾选；涉及他人形象/声音须标注授权情况。</li>
+        <li><b>肖像权</b>：只使用你本人或已书面授权的人物形象，禁止用他人面孔/声音生成数字人分身，禁止伪造真人发言。</li>
+        <li><b>平台条款</b>：抖音/视频号/小红书/快手各自的 AI 内容与搬运规则优先于本课程；发布环节设计为<b>人工确认 + 手动触发</b>，不做自动批量发布。</li>
+        <li><b>数据</b>：ASR/TTS/合成全部本地执行；不要把含个人信息的素材喂给任何模型。</li>
+        <li><b>免责</b>：账号处罚、版权纠纷、费用支出由使用者自行承担。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap frow">
+    <div>课程 23 · AI 数字人仿拍爆款流水线 · 国内版重构 ｜ 基于模板 4110 重做</div>
+    <div class="mono" style="color:#5b6b8c">n8n 2.33.3 · Vosk · edge-tts · FFmpeg · DeepSeek</div>
+  </div>
+</footer>
+</body>
+</html>
