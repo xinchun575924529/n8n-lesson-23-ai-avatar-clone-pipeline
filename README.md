@@ -11,8 +11,10 @@
 
 | 样片 | 参数 | 实付 |
 |---|---|---|
-| [promo/sample-B.mp4](promo/sample-B.mp4) | 1080×1920 / 18.5s / 1.87MB / 7 行字幕 / 男声 Yunxi +6% | ¥0.0013 |
-| [promo/sample-C.mp4](promo/sample-C.mp4) | 1080×1920 / 29.9s / 2.48MB / 5 行字幕 / 女声 Xiaoxiao +8% | ¥0.0017 |
+| `promo/sample-B.mp4` | 1080×1920 / 18.5s / 1.87MB / 7 行字幕 / 男声 Yunxi +6% | ¥0.0013 |
+| `promo/sample-C.mp4` | 1080×1920 / 29.9s / 2.48MB / 5 行字幕 / 女声 Xiaoxiao +8% | ¥0.0017 |
+
+> ⚠️ 样片文件（mp4）**未入库**：当前推送通道只收文本，二进制视频没法入仓。参数、对比与获取方式见 **[promo/README.md](promo/README.md)**；自己跑一条只需 25 秒（见同一文档）。
 
 两条都带常驻 `内容由 AI 生成` 水印与 `数字人占位 · 接火山/可灵 API 即替换` 标注。
 **画面里的人脸是占位渲染**（PIL 头像卡 + 推镜），配音、字幕、合成、验收全部真实。
@@ -85,7 +87,7 @@ scripts/
   render.py                    PIL 背景 + ASS 字幕 + FFmpeg 合成
   verify.py                    6 项成片验收 + 成本合计
 promo/
-  sample-B.mp4  sample-C.mp4   两条样片
+  README.md                    样片参数/对比/复现命令（mp4 未入库）
 site/
   index.html                   单页课程站（大纲/样片/远程部署/合规）
 ```
